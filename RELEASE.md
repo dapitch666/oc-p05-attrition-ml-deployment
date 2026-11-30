@@ -11,7 +11,7 @@ PREV=A.B.C      # the version prod runs now
 ```
 
 Keep at hand: the test and prod API keys, and an `employee.json` file holding the example body
-of the API section of the README.
+of the API section of [docs/api.md](docs/api.md#api).
 
 ## 1. Before you start
 
