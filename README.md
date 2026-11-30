@@ -296,6 +296,79 @@ show the following:
 - `employees` is the project 4 dataset. The API does not use it, the application role cannot
   read it, and only `scripts/create_db.py` fills it. `id_employee` is not generated.
 
+## Examples and queries
+
+`examples/` holds 20 employees and what the model answered for them:
+
+- `employee_inputs.csv`: the input fields of 10 employees who left the company and 10 who
+  stayed, without identifier or outcome.
+- `predictions.csv`: the same inputs as logged in PostgreSQL, with the score, the alert, the
+  model version, the client name and the dates.
+
+The rows come from the project 4 dataset, which is fictional. This sample is versioned on purpose, while the full dataset stays in `data/`, which
+git ignores. The sample is drawn from the whole dataset, training rows included, and half of it
+left the company: do not read model performance or an attrition rate from it.
+
+To regenerate the inputs from `data/employees_cleaned.parquet` (or pass `--data`), run:
+
+```bash
+uv run python scripts/make_examples.py
+```
+
+To send them to a running API, export the key of a client as `API_KEY`. `read` keeps it out of
+the shell history:
+
+```bash
+read -rs API_KEY && export API_KEY
+uv run python scripts/send_examples.py
+```
+
+The script posts each row of `examples/employee_inputs.csv` (or `--input`) to
+`http://127.0.0.1:8000/predict` (change the base URL with `--url`). It prints the status, the
+score and the alert of each row, then a summary. It returns exit code 1 when a call failed, and
+2 when `API_KEY` or the input file is missing.
+
+The files of `sql/` each answer one question. Run them from the folder of the repository, next
+to the running stack, with the owner account of the database:
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/alert_rate.sql
+```
+
+- `latest_predictions.sql`: the 20 latest predictions with their inputs.
+- `alert_rate.sql`: predictions, alerts and alert rate per day and per model version.
+- `calls_per_client.sql`: inputs received per client name, with the first and last call.
+- `errors_per_day.sql`: calls refused with a 401 or a 422, per day and per reason or error type.
+  A 422 with errors of two types is counted once under each type.
+- `inputs_without_output.sql`: inputs stored without an output.
+- `export_predictions.sql`: every input with its output and client name, as CSV with a header.
+
+The days of the grouped queries, and the dates of `calls_per_client.sql` and
+`inputs_without_output.sql`, are in UTC.
+
+To export one client only, pass its name in the `client` variable. Without it, the export holds
+every row. To rebuild `examples/predictions.csv`, create a key named "Examples", send the inputs
+with it, then run:
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v client=Examples' \
+  < sql/export_predictions.sql > examples/predictions.csv
+```
+
+The filter is on the name: it also keeps the rows of earlier keys named "Examples". Revoke the
+key once the export is done. An export of real calls holds the sensitive fields described in
+Authentication and security: store it accordingly and do not commit it.
+
+### Analytical needs
+
+A dashboard on this database would follow the use and the behaviour of the model. It would show
+the volume of calls and their split between clients (`calls_per_client.sql`), the alert rate
+over time and per model version, to spot a drift or the effect of a new model
+(`alert_rate.sql`), and the errors: refused calls by day and reason (`errors_per_day.sql`) and
+inputs that got no output (`inputs_without_output.sql`). The latest predictions and the CSV
+export serve the case by case checks and further data analysis. No dashboard is built in this
+project.
+
 ## Deployment and releases
 
 The `Dockerfile` builds the image in two stages with uv: the dependencies and the package are
@@ -395,8 +468,8 @@ It creates no API key. `scripts/train_model.py` retrains the model and rewrites 
 
 ## Tests and coverage
 
-The tests need a PostgreSQL server, for example the one started above. They run in the database
-named in `TEST_DATABASE_URL`, whose name must end with `_test` and which the test setup creates
+The tests need a PostgreSQL server, for example the one started above, and the `psql` client on
+the `PATH`, which the tests of the SQL files call. The tests run in the database named in `TEST_DATABASE_URL`, whose name must end with `_test` and which the test setup creates
 if it is missing. The setup drops and recreates the tables of that database, runs `init_database`,
 and points the API at the `attrition_app` role, so the whole suite runs under the limited rights.
 The tests that need more, such as `TRUNCATE` or writing keys, use the owner account through
@@ -416,10 +489,11 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-At the last run, 152 tests passed with a coverage of 98%. They cover the model and the features,
+At the last run, 177 tests passed with a coverage of 98% of the package; the scripts are not
+measured. They cover the model and the features,
 the API (valid and invalid input, missing or revoked key, database failure, error logging), the
-key commands, the role rights and the refusal to start with a missing table. The fixtures are
-small hand-made data, never real HR data.
+key commands, the role rights, the refusal to start with a missing table, the example scripts
+and the SQL files. The fixtures are small hand-made data, never real HR data.
 
 The CI (`.github/workflows/ci.yml`) runs on every push with a PostgreSQL 18 service. The `lint`
 job runs `ruff check`, `ruff format --check` and the image tag check. The `test` job runs pytest
@@ -443,14 +517,26 @@ last two as the `coverage-report` artifact. The `docker` job builds the image.
 ├── RELEASE.md                    release checklist and rollback procedure
 ├── docker-compose.dev.yml        local build and published PostgreSQL port
 ├── docker-compose.yml            the deployment: db, init and api services
+├── examples/
+│   ├── employee_inputs.csv       20 example inputs for the API
+│   └── predictions.csv           the same inputs with the answers, exported from the database
 ├── models/
 │   ├── attrition_metadata.json   model version, alert threshold, training parameters
 │   └── attrition_pipeline.joblib the saved scikit-learn pipeline
 ├── pyproject.toml
 ├── scripts/
 │   ├── create_db.py              creates the database and imports the dataset
+│   ├── make_examples.py          samples the dataset into example inputs
 │   ├── prepare_commit_msg.py     adds the type to commit messages from the branch name
+│   ├── send_examples.py          sends a CSV of inputs to the API
 │   └── train_model.py            retrains the model
+├── sql/
+│   ├── alert_rate.sql            alert rate per day and model version
+│   ├── calls_per_client.sql      calls per client, first and last
+│   ├── errors_per_day.sql        401 and 422 per day and reason
+│   ├── export_predictions.sql    CSV export of the inputs and outputs
+│   ├── inputs_without_output.sql inputs that got no output
+│   └── latest_predictions.sql    latest predictions with their inputs
 ├── src/oc_p05_attrition_ml_deployment/
 │   ├── __init__.py
 │   ├── api.py                    FastAPI application and endpoints
@@ -470,7 +556,10 @@ last two as the `coverage-report` artifact. The `docker` job builds the image.
 │   ├── test_db.py
 │   ├── test_features.py
 │   ├── test_init.py
-│   └── test_model.py
+│   ├── test_make_examples.py
+│   ├── test_model.py
+│   ├── test_send_examples.py
+│   └── test_sql.py
 └── uv.lock
 ```
 
