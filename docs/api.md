@@ -50,20 +50,64 @@ The risk score is not a calibrated probability: on imbalanced classes, the train
 `auto_class_weights='SqrtBalanced'` shifts the predicted values. Compare it with the alert
 threshold, not with a rate.
 
+The diagram shows the order of a call to `/predict`, where the 401, 422 and 503 leave it, and that
+the 401 and the 422 write to `api_errors` while the 503 does not.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant P as PostgreSQL
+
+    C->>A: POST /predict
+    break invalid JSON, sent as JSON
+        A->>P: write api_errors
+        A-->>C: 422
+    end
+    A->>P: look up the key, if sent
+    break key lookup fails
+        A-->>C: 503
+    end
+    break key missing, unknown or revoked
+        A->>P: write api_errors
+        A-->>C: 401
+    end
+    break invalid fields
+        A->>P: write api_errors
+        A-->>C: 422
+    end
+    A->>P: store the input
+    break input not stored
+        A-->>C: 503
+    end
+    A->>A: run the model
+    A->>P: store the output
+    break output not stored
+        A-->>C: 503
+    end
+    A-->>C: score, alert, model_version
+```
+
 The Swagger documentation is served at `/docs`, where the Authorize button takes the key.
 
 ## Errors
 
+- 400: a body sent as `application/json` is not valid UTF-8. It is refused before the key check
+  and is not logged.
 - 401: the key is missing, unknown or revoked. The response has the message
   `Invalid or missing API key.` and a `WWW-Authenticate: APIKey` header.
 - 422: the response has the default FastAPI body, a `detail` list with one entry per error, each
-  with its location, type, message and the submitted `input`. A body that is not valid JSON gives a
-  single entry of type `json_invalid` and is refused before the key check, with or without a key.
-  Invalid fields give one entry per field, with types such as `missing`, `extra_forbidden` or
-  `literal_error`. An error on the body as a whole, such as inconsistent year counts, gives a single
-  entry. The API does not store the input of a 422 (see
+  with its location, type, message and the submitted `input`. A body sent as `application/json`
+  that is not valid JSON gives a single entry of type `json_invalid` and is refused before the key
+  check, with or without a key. Invalid fields give one entry per field, with types such as
+  `missing`, `extra_forbidden` or `literal_error`. An error on the body as a whole, such as
+  inconsistent year counts, gives a single entry. The API does not store the input of a 422 (see
   [Authentication and security](#authentication-and-security)), but a client that logs its 422
   responses stores the submitted HR values.
+- 500: an unexpected error while building the features or running the model. The input stays
+  stored without an output, which
+  [`inputs_without_output.sql`](database.md#examples-and-queries) lists, and nothing is written to
+  `api_errors`.
 - 503: the database cannot be reached, and no prediction is returned.
 
 The key is checked before the fields, so an invalid body sent without a valid key gets a 401. The

@@ -28,6 +28,40 @@ To make a release step by step, with the checks and the rollback procedure, foll
 
 ## Environments
 
+The diagram shows the path of a change from a feature branch to prod, and where each environment
+runs.
+
+```mermaid
+flowchart TD
+    subgraph machine["Development machine"]
+        dev["dev, local build"]
+    end
+    subgraph github["GitHub"]
+        branch["Feature branch, CI on push"]
+        pr["Pull request, CI checks"]
+        merge["Merge commit on main"]
+        tag["Tag vX.Y.Z"]
+        subgraph publish["publish workflow"]
+            ci["CI"]
+            image["Build, push to GHCR"]
+            dtest["deploy-test"]
+            approval{"Manual approval, prod environment"}
+            dprod["deploy-prod"]
+            smoke["Smoke test"]
+        end
+    end
+    subgraph nas["NAS"]
+        test["test stack"]
+        prod["prod stack"]
+    end
+
+    dev -->|git push| branch --> pr --> merge --> tag
+    tag --> ci --> image --> dtest --> approval --> dprod --> smoke
+    dtest -->|webhook| test
+    dprod -->|webhook| prod
+    smoke -->|GET /health| prod
+```
+
 - `dev` runs on the development machine, with the local build of `docker-compose.dev.yml`
   (see [Development](../CONTRIBUTING.md#development)).
 - `test` runs on a NAS as a Portainer stack that follows `main`.
