@@ -12,7 +12,8 @@ uv run pre-commit install
 cp .env.example .env
 ```
 
-Fill in the values of `.env`. The passwords must keep to the rule of the
+Fill in the values of `.env`. `DATABASE_URL`, `DATABASE_ADMIN_URL` and `TEST_DATABASE_URL` are
+used only by development and the tests. The passwords must keep to the rule of the
 [Configuration](README.md#configuration) section, and the passwords in
 `DATABASE_ADMIN_URL`, `DATABASE_URL` and `TEST_DATABASE_URL` must match `POSTGRES_PASSWORD` and
 `APP_DB_PASSWORD`.
@@ -20,7 +21,7 @@ Fill in the values of `.env`. The passwords must keep to the rule of the
 `docker-compose.dev.yml` builds the image from the `Dockerfile` instead of pulling the pinned
 tag, and publishes PostgreSQL on `127.0.0.1:5432`. To run the API on the host, start the
 database and the `init` step with this override, then start uvicorn. `DATABASE_URL` must point
-to the `attrition_app` role:
+to the application role, `attrition_app`:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d init
@@ -44,18 +45,18 @@ It creates no API key. `scripts/train_model.py` retrains the model and rewrites 
 ## Tests and coverage
 
 The tests need a PostgreSQL server, for example the one started above, and the `psql` client on
-the `PATH`, which the tests of the SQL files call. The tests run in the database named in `TEST_DATABASE_URL`, whose name must end with `_test` and which the test setup creates
-if it is missing. The setup drops and recreates the tables of that database, runs `init_database`,
-and points the API at the `attrition_app` role, so the whole suite runs under the limited rights.
-The tests that need more, such as `TRUNCATE` or writing keys, use the owner account through
-`DATABASE_ADMIN_URL`.
+the `PATH` for the tests of the SQL files. They run in the database named in `TEST_DATABASE_URL`,
+whose name must end with `_test`. The setup creates it if missing, drops and recreates its tables,
+runs `init_database` and points the API at the application role, so the whole suite runs under the
+limited rights. Tests that need more, such as `TRUNCATE` or writing keys, use the owner account of
+`TEST_DATABASE_URL`, which must therefore connect with that account.
 
 Set `APP_DB_PASSWORD` too. The test setup exits when it is missing. The role is shared by every
 database of the same PostgreSQL server, so use the value of `APP_DB_PASSWORD` in `.env`, or the
 test run changes the password the API uses.
 
 The CI reads the PostgreSQL passwords of its test job from two repository secrets,
-`TEST_POSTGRES_PASSWORD` (database owner) and `TEST_APP_DB_PASSWORD` (application role). Create
+`TEST_POSTGRES_PASSWORD` (owner account) and `TEST_APP_DB_PASSWORD` (application role). Create
 both before the workflow runs. The password rule of the [Configuration](README.md#configuration)
 section applies to them.
 
@@ -65,18 +66,18 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-At the last run, 177 tests passed with a coverage of 98% of the package; the scripts are not
-measured. They cover the model and the features,
-the API (valid and invalid input, missing or revoked key, database failure, error logging), the
-key commands, the role rights, the refusal to start with a missing table, the example scripts
-and the SQL files. The fixtures are small hand-made data, never real HR data.
+The tests cover 99% of the package (the scripts are not measured). They cover the model and the
+features, the API (valid and invalid input, missing or revoked key, database failure, error
+logging), the key commands, the role rights, the refusal to start with a missing table, the example
+scripts and the SQL files. The fixtures are small hand-made data, never real HR data.
 
 The CI (`.github/workflows/ci.yml`) runs on every push with a PostgreSQL 18 service. The `lint`
 job runs `ruff check`, `ruff format --check` and the image tag check. The `test` job runs pytest
 with the coverage report in the terminal, as `coverage.xml` and as `htmlcov/`, and uploads the
-last two as the `coverage-report` artifact. The `docker` job builds the image.
+last two as the `coverage-report` artifact. The `docker` job builds the image without
+publishing it.
 
-## Project tree
+## Project structure
 
 ```text
 .
@@ -88,7 +89,7 @@ last two as the `coverage-report` artifact. The `docker` job builds the image.
 ├── .gitignore
 ├── .pre-commit-config.yaml       ruff hooks and the commit message hook
 ├── .python-version
-├── CONTRIBUTING.md               development, tests, project tree, conventions
+├── CONTRIBUTING.md               development, tests, project structure, conventions
 ├── Dockerfile                    two-stage image build with uv
 ├── README.md
 ├── RELEASE.md                    release checklist and rollback procedure

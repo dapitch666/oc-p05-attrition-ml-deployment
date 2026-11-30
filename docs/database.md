@@ -100,7 +100,6 @@ The tables are defined in `src/oc_p05_attrition_ml_deployment/models.py`. The di
 show the following:
 
 - `key_hash` is the SHA-256 of the key, never the key.
-- `api_key_id` is empty for the calls logged before API keys existed.
 - `input_id` is unique. An input can exist without an output when the call failed after the
   input was stored.
 - `api_errors` holds one row per 401 or 422. Its `api_key_id` is empty for a 401, and for a 422
@@ -110,16 +109,17 @@ show the following:
 
 ## Examples and queries
 
-`examples/` holds 20 employees and what the model answered for them:
+`examples/` holds 20 employees and their predictions:
 
-- `employee_inputs.csv`: the input fields of 10 employees who left the company and 10 who
-  stayed, without identifier or outcome.
-- `predictions.csv`: the same inputs as logged in PostgreSQL, with the score, the alert, the
+- `employee_inputs.csv`: the input fields of 10 employees who left and 10 who stayed, without
+  identifier or outcome.
+- `predictions.csv`: the same inputs as logged in PostgreSQL, with the risk score, the alert, the
   model version, the client name and the dates.
 
-The rows come from the project 4 dataset, which is fictional. This sample is versioned on purpose, while the full dataset stays in `data/`, which
-git ignores. The sample is drawn from the whole dataset, training rows included, and half of it
-left the company: do not read model performance or an attrition rate from it.
+The rows come from the project 4 dataset, which is fictional. This sample is versioned on purpose,
+while the full dataset stays in `data/`, which git ignores. The sample is drawn from the whole
+dataset, training rows included, and half of its employees left: do not read model performance or
+an attrition rate from it.
 
 To regenerate the inputs from `data/employees_cleaned.parquet` (or pass `--data`), run:
 
@@ -137,11 +137,10 @@ uv run python scripts/send_examples.py
 
 The script posts each row of `examples/employee_inputs.csv` (or `--input`) to
 `http://127.0.0.1:8000/predict` (change the base URL with `--url`). It prints the status, the
-score and the alert of each row, then a summary. It returns exit code 1 when a call failed, and
-2 when `API_KEY` or the input file is missing.
+risk score and the alert of each row, then a summary.
 
 The files of `sql/` each answer one question. Run them from the folder of the repository, next
-to the running stack, with the owner account of the database:
+to the running stack, with the owner account:
 
 ```bash
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/alert_rate.sql
@@ -155,11 +154,11 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < s
 - `inputs_without_output.sql`: inputs stored without an output.
 - `export_predictions.sql`: every input with its output and client name, as CSV with a header.
 
-The days of the grouped queries, and the dates of `calls_per_client.sql` and
-`inputs_without_output.sql`, are in UTC.
+Days and dates are in UTC in the grouped queries, `calls_per_client.sql` and
+`inputs_without_output.sql`.
 
-To export one client only, pass its name in the `client` variable. Without it, the export holds
-every row. To rebuild `examples/predictions.csv`, create a key named "Examples", send the inputs
+The export holds every row, or those of one client when its name is passed in the `client`
+variable. To rebuild `examples/predictions.csv`, create a key named "Examples", send the inputs
 with it, then run:
 
 ```bash
@@ -167,16 +166,17 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v c
   < sql/export_predictions.sql > examples/predictions.csv
 ```
 
-The filter is on the name: it also keeps the rows of earlier keys named "Examples". Revoke the
+The filter is on the name, so it also keeps the rows of earlier keys named "Examples". Revoke the
 key once the export is done. An export of real calls holds the sensitive fields described in
-[Authentication and security](api.md#authentication-and-security): store it accordingly and do not commit it.
+[Authentication and security](api.md#authentication-and-security): store it accordingly and do not
+commit it.
 
 ## Analytical needs
 
-A dashboard on this database would follow the use and the behaviour of the model. It would show
-the volume of calls and their split between clients (`calls_per_client.sql`), the alert rate
-over time and per model version, to spot a drift or the effect of a new model
-(`alert_rate.sql`), and the errors: refused calls by day and reason (`errors_per_day.sql`) and
-inputs that got no output (`inputs_without_output.sql`). The latest predictions and the CSV
-export serve the case by case checks and further data analysis. No dashboard is built in this
-project.
+A dashboard on this database would follow the use and the behaviour of the model. It would show the
+volume of calls and their split between clients (`calls_per_client.sql`). It would show the alert
+rate over time and per model version, to spot a drift or the effect of a new model
+(`alert_rate.sql`). It would also show the errors: refused calls by day and reason
+(`errors_per_day.sql`) and inputs that got no output (`inputs_without_output.sql`). The latest
+predictions and the CSV export serve case by case checks and further data analysis. No dashboard is
+built in this project.

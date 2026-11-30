@@ -4,11 +4,11 @@ The endpoints, the API keys and the security measures of the API.
 
 ## Endpoints
 
-`GET /health` is open. It returns the status, the version of the application, read from the
-package metadata, and the environment, read from `APP_ENV`:
+`GET /health` is open. It returns the status, the version of the application and the environment,
+read from `APP_ENV`:
 
 ```json
-{"status": "ok", "version": "0.9.0", "environment": "prod"}
+{"status": "ok", "version": "X.Y.Z", "environment": "prod"}
 ```
 
 `POST /predict` needs the key in the `X-API-Key` header. The body is the raw employee fields,
@@ -43,25 +43,37 @@ for example:
 }
 ```
 
-The response holds `score`, `alert` and `model_version`. The alert is true when the score is at
-or above the threshold stored with the model. The score is not a calibrated probability: the
-classes are imbalanced and the model was trained with `auto_class_weights='SqrtBalanced'`, which
-shifts the predicted values, as in project 4. Compare it with the threshold, not with a rate.
+The response holds `score`, `alert` and `model_version`. The alert is true when the risk score is
+at or above the alert threshold stored with the model.
 
-Invalid fields get a 422. A missing, unknown or revoked key gets a 401 with the message
-`Invalid or missing API key.` and a `WWW-Authenticate: APIKey` header. If the database cannot be
-reached, the answer is a 503 and no prediction is returned. The Swagger documentation is served
-at `/docs`, where the Authorize button takes the key.
+The risk score is not a calibrated probability: on imbalanced classes, the training setting
+`auto_class_weights='SqrtBalanced'` shifts the predicted values. Compare it with the alert
+threshold, not with a rate.
 
-The 401 and 422 responses are logged in the `api_errors` table. The key is checked before the
-fields are validated, so an invalid body sent without a valid key gets a 401. A body that is not
-valid JSON is refused before the key is checked: it gets a 422, with or without a key.
+The Swagger documentation is served at `/docs`, where the Authorize button takes the key.
+
+## Errors
+
+- 401: the key is missing, unknown or revoked. The response has the message
+  `Invalid or missing API key.` and a `WWW-Authenticate: APIKey` header.
+- 422: the response has the default FastAPI body, a `detail` list with one entry per error, each
+  with its location, type, message and the submitted `input`. A body that is not valid JSON gives a
+  single entry of type `json_invalid` and is refused before the key check, with or without a key.
+  Invalid fields give one entry per field, with types such as `missing`, `extra_forbidden` or
+  `literal_error`. An error on the body as a whole, such as inconsistent year counts, gives a single
+  entry. The API does not store the input of a 422 (see
+  [Authentication and security](#authentication-and-security)), but a client that logs its 422
+  responses stores the submitted HR values.
+- 503: the database cannot be reached, and no prediction is returned.
+
+The key is checked before the fields, so an invalid body sent without a valid key gets a 401. The
+401 and 422 responses are logged (see [Authentication and security](#authentication-and-security)).
 
 ## API keys
 
-The first key is created by `init` and printed in `docker compose logs init`. `init` creates it
-only when the `api_keys` table is empty. A database that already held a key, even a revoked
-one, never gets a new "Initial key".
+`init` creates the first key and prints it once in `docker compose logs init` (see
+[Quick start](../README.md#quick-start)). It does so only when the `api_keys` table is empty: a
+database that already held a key, even a revoked one, never gets a new "Initial key".
 
 The `init` service also runs the key commands. Each command starts a one-off container:
 
@@ -72,9 +84,8 @@ docker compose run --rm init revoke-key <id>
 ```
 
 `create-key` prints the key once. `list-keys` prints the id, the client, the creation date and
-the status, never the hash. `revoke-key` returns exit code 1 when the id is unknown or already
-revoked. After a lockout, `create-key` creates a new key: the commands connect with the owner
-account and do not need an API key.
+the status, never the hash. After a lockout, `create-key` creates a new key: the commands connect
+with the owner account and do not need an API key.
 
 ## Authentication and security
 
@@ -84,22 +95,20 @@ account and do not need an API key.
   the key id when known, and a detail.
   - For a 401, the detail is the reason: `missing`, or `invalid` for an unknown or revoked key.
     The response is the same in both cases.
-  - For a 422, the detail lists the location, type and message of each error. The name of an
-    unknown field is replaced by `<extra>`. The key id is empty when the body is not valid JSON.
-- Neither the keys sent, even hashed, nor the submitted values are stored in `api_errors`:
-  nothing the client typed in the headers or the body is kept there.
+  - For a 422, the detail lists the location, type and message of each error, with the name of an
+    unknown field replaced by `<extra>`.
+  - The key id is empty for a 422 when the body is not valid JSON.
+- `api_errors` stores neither the keys sent, even hashed, nor the submitted values: nothing the
+  client typed in the headers or the body is kept there.
 - A failure to log an error is written to the application log and does not change the
   response. The 503 responses are not logged in the database.
-- The API connects as `attrition_app`. The role has `SELECT` on `api_keys`, `SELECT` and `INSERT`
-  on `model_inputs`, `model_outputs` and `api_errors` (`SELECT` is needed by
-  `INSERT ... RETURNING`), and `USAGE` on the sequences of these three tables. It also has
-  `CONNECT` on the database and `USAGE` on the schema `public`. It has nothing else: no
-  `UPDATE`, no `DELETE`, no `CREATE`, and no access to `employees`. A flaw in the API therefore
-  cannot modify or delete the rows already stored, logs and keys included. It could still add
-  rows.
+- The API connects with the application role, `attrition_app`. It has `SELECT` on `api_keys`,
+  `SELECT` and `INSERT` on `model_inputs`, `model_outputs` and `api_errors`, and no other table
+  right: no `UPDATE`, `DELETE` or `CREATE`, and no access to `employees`. A flaw in the API
+  therefore cannot modify or delete stored rows, logs and keys included, but could still add rows.
 - The owner account is used only by `init` and by the key commands.
-- `init` revokes every right of the role on the tables before it grants the list above, so
-  running it again also removes a right granted by mistake.
+- `init` revokes every right of the role on the tables before granting the ones above, so running
+  it again also removes a right granted by mistake.
 - The API does not create tables. At startup it checks that they exist and stops with a message
   that points to the `init` step when one is missing.
 - Secrets come from the environment. `.env` is not versioned, and `data/` is git-ignored.
@@ -108,10 +117,9 @@ account and do not need an API key.
   malformed requests grows `api_errors`. Rate limiting and a purge of old rows are left as
   improvements.
 
-The `model_inputs` table holds sensitive HR fields in clear: gender, marital status, income,
-age and others. It holds no employee identifier, but the combination of fields can still single
-out a person, so treat the table as personal data under the GDPR. The purpose is to keep a trace
-of the model calls. Send only the fields the model needs, as the API requires. The `api_errors`
-table holds no HR value, and the same retention rule covers it. The retention period and the
-access to the database are left to the operator, who must set them and purge the tables
-accordingly. The code does not delete anything.
+The `model_inputs` table holds sensitive HR fields in clear, such as gender, marital status,
+income and age. It holds no employee identifier, but a combination of fields can still single out a
+person: treat the table as personal data under the GDPR. Its purpose is to trace the model calls.
+The API refuses unknown fields, so a client cannot add other data to it. The operator must set the
+retention period and the access to the database, and purge the tables accordingly: the code deletes
+nothing. The same retention rule covers `api_errors`, which holds no HR value.

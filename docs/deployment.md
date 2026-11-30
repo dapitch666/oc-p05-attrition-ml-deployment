@@ -7,15 +7,13 @@ How the image is built, released and deployed to each environment.
 The `Dockerfile` builds the image in two stages with uv: the dependencies and the package are
 installed in a virtual environment, then copied with the model into a slim Python image that
 runs as a non-root user. `.dockerignore` lists the few files allowed in the build context, so
-`data/` and `.env` never enter the image. The image was slimmed from 1.14 GB to 765 MB: bytecode
-is not compiled at build time, the test suites of third-party packages are removed, and `pyarrow`,
-which only the host scripts need, moved to the development dependencies. CatBoost's native
-library (264 MB) is the largest remaining part.
+`data/` and `.env` never enter the image. The image is 765 MB, with CatBoost's native library as
+its largest part. It stays at this size because bytecode is not compiled, third-party test suites
+are removed and `pyarrow` is a development dependency.
 
-The image tag lives in one place, the `x-image` anchor at the top of `docker-compose.yml`, and
-the `init` and `api` services both use it. Edit it at each release. It must match the version in
-`pyproject.toml`: the `lint` job of the CI fails when they differ. Set the version with
-`uv version X.Y.Z`, which updates `pyproject.toml` and `uv.lock`.
+The image tag lives in one place, the `x-image` anchor at the top of `docker-compose.yml`, which
+the `init` and `api` services both use. It must match the version in `pyproject.toml`: the `lint`
+job of the CI fails when they differ.
 
 To release, push a tag `vX.Y.Z` on a commit of `main`. The `publish` workflow runs the CI, and
 if it passes, builds the image for `linux/amd64` and publishes
@@ -24,8 +22,6 @@ version in `pyproject.toml` or when the tagged commit is not on `main`. It then 
 test stack, waits for the approval of the prod deployment, redeploys the prod stack and runs the
 smoke test (see Environments). Run manually, even on a tag, it runs the CI and builds the image
 without pushing or deploying.
-
-The `docker` job of the CI builds the image on every push, without publishing it.
 
 To make a release step by step, with the checks and the rollback procedure, follow
 [`RELEASE.md`](../RELEASE.md).

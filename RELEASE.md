@@ -11,7 +11,7 @@ PREV=A.B.C      # the version prod runs now
 ```
 
 Keep at hand: the test and prod API keys, and an `employee.json` file holding the example body
-of the API section of [docs/api.md](docs/api.md#api).
+of the Endpoints section of [docs/api.md](docs/api.md#endpoints).
 
 ## 1. Before you start
 
@@ -41,16 +41,15 @@ Make it the last commit of the branch to release.
   ```
 
 - [ ] In `docker-compose.yml`, set the tag of the `x-image` line to `$VERSION`.
-- [ ] In the Quick start of `README.md`, set the version of the download command to `v$VERSION`.
 - [ ] Check that the version is everywhere:
 
   ```bash
-  grep -n "$VERSION" pyproject.toml docker-compose.yml README.md
+  grep -n "$VERSION" pyproject.toml docker-compose.yml
   git diff --stat
   ```
 
-  Expected: one line in `pyproject.toml`, one in `docker-compose.yml`, at least two in
-  `README.md`, and changes in those three files plus `uv.lock`.
+  Expected: one line in `pyproject.toml` and one in `docker-compose.yml`, and changes in those
+  two files plus `uv.lock`.
 
 - [ ] Commit and push:
 
