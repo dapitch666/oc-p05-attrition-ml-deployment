@@ -58,6 +58,12 @@ Read the first key in the logs of `init`. It is printed once and cannot be recov
 docker compose logs init
 ```
 
+Download the example body:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/dapitch666/oc-p05-attrition-ml-deployment/main/examples/employee.json
+```
+
 Check the API and call it with the key:
 
 ```bash

@@ -100,6 +100,7 @@ publishing it.
 │   ├── database.md               schema, examples, SQL queries
 │   └── deployment.md             image, releases, environments
 ├── examples/
+│   ├── employee.json             one request body for a quick test
 │   ├── employee_inputs.csv       20 example inputs for the API
 │   └── predictions.csv           the same inputs with the answers, exported from the database
 ├── models/

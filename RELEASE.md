@@ -10,13 +10,11 @@ VERSION=X.Y.Z   # the new version, without the leading v
 PREV=A.B.C      # the version prod runs now
 ```
 
-Keep at hand: the test and prod API keys, and an `employee.json` file holding the example body
-of the Endpoints section of [docs/api.md](docs/api.md#endpoints).
+Keep at hand: the test and prod API keys.
 
 ## 1. Before you start
 
-- [ ] The pull requests to ship are merged, or ready to merge, and the CI of `main` is green
-  (Actions tab).
+- [ ] The pull requests to ship are merged, and the CI of `main` is green (Actions tab).
 - [ ] `VERSION` is new. A version already published on GHCR is never reused, even after a
   failed release: use the next patch number instead.
 - [ ] Settings > Environments > `prod` shows "Required reviewers" with `dapitch666`. Without it,
@@ -32,7 +30,12 @@ of the Endpoints section of [docs/api.md](docs/api.md#endpoints).
 
 ## 2. Release commit
 
-Make it the last commit of the branch to release.
+- [ ] Create the release branch from an up-to-date `main`:
+
+  ```bash
+  git switch main && git pull
+  git switch -c "chore/release-$VERSION"
+  ```
 
 - [ ] Set the version in `pyproject.toml` and `uv.lock`:
 
@@ -55,7 +58,7 @@ Make it the last commit of the branch to release.
 
   ```bash
   git commit -am "chore: release $VERSION"
-  git push
+  git push -u origin "chore/release-$VERSION"
   ```
 
 - [ ] The CI of the branch is green. The `lint` job fails when `docker-compose.yml` and
@@ -63,7 +66,8 @@ Make it the last commit of the branch to release.
 
 ## 3. Merge
 
-- [ ] Open the pull request, wait for the green checks, and merge it with a merge commit.
+- [ ] Open the pull request of the release branch, wait for the green checks, and merge it with a
+  merge commit.
 - [ ] Update the local `main`:
 
   ```bash
@@ -106,11 +110,12 @@ Portainer redeploys in the background: allow one or two minutes.
 
   Expected: `"version":"$VERSION"`, `"environment":"test"`.
 
-- [ ] A prediction with the test key:
+- [ ] A prediction with the test key, from the root of the repository:
 
   ```bash
   curl -s -X POST https://attrition-test.laprade.eu/predict \
-    -H "X-API-Key: <test key>" -H "Content-Type: application/json" -d @employee.json
+    -H "X-API-Key: <test key>" -H "Content-Type: application/json" \
+    -d @examples/employee.json
   ```
 
   Expected: a JSON with `score`, `alert` and `model_version`.
@@ -122,11 +127,12 @@ Portainer redeploys in the background: allow one or two minutes.
 
 - [ ] In the run, click "Review deployments", tick `prod`, and approve.
 - [ ] "Deploy to prod" is green. Its smoke test step prints `Prod runs version $VERSION.`
-- [ ] A prediction with the prod key:
+- [ ] A prediction with the prod key, from the root of the repository:
 
   ```bash
   curl -s -X POST https://attrition.laprade.eu/predict \
-    -H "X-API-Key: <prod key>" -H "Content-Type: application/json" -d @employee.json
+    -H "X-API-Key: <prod key>" -H "Content-Type: application/json" \
+    -d @examples/employee.json
   ```
 
 - [ ] Delete the merged branch on GitHub and locally (`git branch -d <branch>`).
