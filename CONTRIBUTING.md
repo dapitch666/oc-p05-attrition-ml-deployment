@@ -66,7 +66,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The tests cover 99% of the package (the scripts are not measured). They cover the model and the
+The tests cover 98% of the package (the scripts are not measured). They cover the model and the
 features, the API (valid and invalid input, missing or revoked key, database failure, error
 logging), the key commands, the role rights, the refusal to start with a missing table, the example
 scripts and the SQL files. The fixtures are small hand-made data, never real HR data.
@@ -111,7 +111,7 @@ publishing it.
 │   ├── create_db.py              creates the database and imports the dataset
 │   ├── make_examples.py          samples the dataset into example inputs
 │   ├── prepare_commit_msg.py     adds the type to commit messages from the branch name
-│   ├── send_examples.py          sends a CSV of inputs to the API
+│   ├── send_examples.py          sends example inputs or invalid calls to the API
 │   └── train_model.py            retrains the model
 ├── sql/
 │   ├── alert_rate.sql            alert rate per day and model version
