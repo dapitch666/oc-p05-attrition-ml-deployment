@@ -76,7 +76,7 @@ class ModelOutput(Base):
 
 
 class ApiError(Base):
-    """A refused call, answered with a 401 or a 422; it holds nothing the client typed."""
+    """A call answered with a 401, a 422 or a 500; it holds nothing the client typed."""
 
     __tablename__ = "api_errors"
 

@@ -50,8 +50,8 @@ The risk score is not a calibrated probability: on imbalanced classes, the train
 `auto_class_weights='SqrtBalanced'` shifts the predicted values. Compare it with the alert
 threshold, not with a rate.
 
-The diagram shows the order of a call to `/predict`, where the 401, 422 and 503 leave it, and that
-the 401 and the 422 write to `api_errors` while the 503 does not.
+The diagram shows the order of a call to `/predict`, where the 401, 422, 500 and 503 leave it, and
+that the 401, the 422 and the 500 write to `api_errors` while the 503 does not.
 
 ```mermaid
 sequenceDiagram
@@ -81,6 +81,10 @@ sequenceDiagram
         A-->>C: 503
     end
     A->>A: run the model
+    break unexpected error
+        A->>P: write api_errors
+        A-->>C: 500
+    end
     A->>P: store the output
     break output not stored
         A-->>C: 503
@@ -97,21 +101,23 @@ The Swagger documentation is served at `/docs`, where the Authorize button takes
 - 401: the key is missing, unknown or revoked. The response has the message
   `Invalid or missing API key.` and a `WWW-Authenticate: APIKey` header.
 - 422: the response has the default FastAPI body, a `detail` list with one entry per error, each
-  with its location, type, message and the submitted `input`. A body sent as `application/json`
-  that is not valid JSON gives a single entry of type `json_invalid` and is refused before the key
-  check, with or without a key. Invalid fields give one entry per field, with types such as
-  `missing`, `extra_forbidden` or `literal_error`. An error on the body as a whole, such as
-  inconsistent year counts, gives a single entry. The API does not store the input of a 422 (see
-  [Authentication and security](#authentication-and-security)), but a client that logs its 422
-  responses stores the submitted HR values.
-- 500: an unexpected error while building the features or running the model. The input stays
-  stored without an output, which
-  [`inputs_without_output.sql`](database.md#examples-and-queries) lists, and nothing is written to
-  `api_errors`.
+  with its location, type, message and the submitted `input`. When a submitted value cannot be sent
+  back as JSON (bytes that are not UTF-8, `NaN`, a lone surrogate), the entries have no `input`. A
+  body sent as `application/json` that is not valid JSON gives a single entry of type `json_invalid`
+  and is refused before the key check, with or without a key. Invalid fields give one entry per
+  field, with types such as `missing`, `extra_forbidden` or `literal_error`. An error on the body as
+  a whole, such as inconsistent year counts, gives a single entry. The API does not store the input
+  of a 422 (see [Authentication and security](#authentication-and-security)), but a client that logs
+  its 422 responses stores the submitted HR values.
+- 500: an unexpected error. The response has the message `Internal server error.` and the
+  exception goes to the application log. When the error occurs while building the features or
+  running the model, the input stays stored without an output, which
+  [`inputs_without_output.sql`](database.md#examples-and-queries) lists.
 - 503: the database cannot be reached, and no prediction is returned.
 
 The key is checked before the fields, so an invalid body sent without a valid key gets a 401. The
-401 and 422 responses are logged (see [Authentication and security](#authentication-and-security)).
+401, 422 and 500 responses are logged (see
+[Authentication and security](#authentication-and-security)).
 
 ## API keys
 
@@ -135,13 +141,14 @@ with the owner account and do not need an API key.
 
 - API keys are random, 32 bytes long. Only the SHA-256 hash is stored. The key is shown once.
 - Each row of `model_inputs` holds the id of the key that made the call.
-- Each 401 and 422 adds a row to `api_errors` with the date, the method, the path, the status,
-  the key id when known, and a detail.
+- Each 401, 422 and 500 adds a row to `api_errors` with the date, the method, the path, the
+  status, the key id when known, and a detail.
   - For a 401, the detail is the reason: `missing`, or `invalid` for an unknown or revoked key.
     The response is the same in both cases.
   - For a 422, the detail lists the location, type and message of each error, with the name of an
     unknown field replaced by `<extra>`.
   - The key id is empty for a 422 when the body is not valid JSON.
+  - For a 500, the detail is the class name of the exception, never its message.
 - `api_errors` stores neither the keys sent, even hashed, nor the submitted values: nothing the
   client typed in the headers or the body is kept there.
 - A failure to log an error is written to the application log and does not change the
@@ -157,9 +164,9 @@ with the owner account and do not need an API key.
   that points to the `init` step when one is missing.
 - Secrets come from the environment. `.env` is not versioned, and `data/` is git-ignored.
 - `GET /health` exposes the application version without authentication.
-- The API has no rate limiting and every 401 and 422 writes a row, so a flood of bad keys or
-  malformed requests grows `api_errors`. Rate limiting and a purge of old rows are left as
-  improvements.
+- The API has no rate limiting and every 401, 422 and 500 writes a row, so a flood of bad keys,
+  malformed requests or failing calls grows `api_errors`. Rate limiting and a purge of old rows are
+  left as improvements.
 
 The `model_inputs` table holds sensitive HR fields in clear, such as gender, marital status,
 income and age. It holds no employee identifier, but a combination of fields can still single out a

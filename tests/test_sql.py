@@ -52,7 +52,7 @@ def run_sql(name: str, *options: str) -> list[list[str]]:
 
 @pytest.fixture
 def logged_calls(employees_frame) -> None:
-    """Two clients, three inputs (one without output) and three refused calls, on two days."""
+    """Two clients, three inputs (one without output) and four failed calls, on two days."""
     employee = employees_frame[FIELDS].to_dict("records")[0]
     first_day = datetime(2026, 1, 5, 10, tzinfo=UTC)
     second_day = datetime(2026, 1, 6, 10, tzinfo=UTC)
@@ -79,6 +79,7 @@ def logged_calls(employees_frame) -> None:
                     detail=[{"type": "missing"}, {"type": "missing"}, {"type": "int_type"}],
                 ),
                 ApiError(**error, status_code=422, detail=[{"type": "int_type"}]),
+                ApiError(**error, status_code=500, detail={"reason": "RuntimeError"}),
             ]
         )
         session.commit()
@@ -126,12 +127,13 @@ def test_calls_are_counted_per_client(logged_calls):
     ]
 
 
-def test_refused_calls_are_counted_once_per_reason(logged_calls):
+def test_errors_are_counted_once_per_reason(logged_calls):
     assert run_sql("errors_per_day.sql") == [
         ["day", "status_code", "reason", "calls"],
         ["2026-01-05", "401", "missing", "1"],
         ["2026-01-05", "422", "int_type", "2"],
         ["2026-01-05", "422", "missing", "1"],
+        ["2026-01-05", "500", "RuntimeError", "1"],
     ]
 
 

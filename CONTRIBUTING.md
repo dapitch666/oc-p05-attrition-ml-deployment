@@ -115,7 +115,7 @@ publishing it.
 ├── sql/
 │   ├── alert_rate.sql            alert rate per day and model version
 │   ├── calls_per_client.sql      calls per client, first and last
-│   ├── errors_per_day.sql        401 and 422 per day and reason
+│   ├── errors_per_day.sql        401, 422 and 500 per day and reason
 │   ├── export_predictions.sql    CSV export of the inputs and outputs
 │   ├── inputs_without_output.sql inputs that got no output
 │   └── latest_predictions.sql    latest predictions with their inputs

@@ -277,18 +277,6 @@ def test_database_failure_on_the_output_gives_503_and_keeps_the_input(client, mo
     assert stored_outputs() == []
 
 
-def test_model_failure_keeps_the_input_without_output(monkeypatch, api_key):
-    pipeline = Mock()
-    pipeline.predict_proba.side_effect = RuntimeError("model failure")
-    with TestClient(app, raise_server_exceptions=False, headers={"X-API-Key": api_key}) as client:
-        monkeypatch.setattr(app.state, "model", replace(app.state.model, pipeline=pipeline))
-        response = client.post("/predict", json=VALID_EMPLOYEE)
-
-    assert response.status_code == 500
-    assert len(stored_inputs()) == 1
-    assert stored_outputs() == []
-
-
 def test_invalid_request_stores_no_model_row(client):
     response = client.post("/predict", json={**VALID_EMPLOYEE, "age": 17})
 
@@ -441,6 +429,7 @@ def test_swagger_declares_the_key_scheme_and_the_401_header():
     assert scheme["in"] == "header"
     responses = schema["paths"]["/predict"]["post"]["responses"]
     assert "WWW-Authenticate" in responses["401"]["headers"]
+    assert "500" in responses
     assert "503" in responses
 
 
@@ -523,6 +512,40 @@ def test_422_response_is_the_default_one(client):
             }
         ]
     }
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type"),
+    [
+        pytest.param(b"\xff\xfe", "text/plain", id="bytes-as-text"),
+        pytest.param(b"\xff\xfe", None, id="bytes-without-content-type"),
+        pytest.param(
+            json.dumps({**VALID_EMPLOYEE, "age": float("nan")}).encode(),
+            "application/json",
+            id="nan",
+        ),
+        pytest.param(
+            json.dumps({**VALID_EMPLOYEE, "poste": "\ud800"}).encode(),
+            "application/json",
+            id="lone-surrogate",
+        ),
+    ],
+)
+def test_422_with_an_unencodable_input_is_answered_without_it(api_key, body, content_type):
+    headers = {"X-API-Key": api_key}
+    if content_type:
+        headers["Content-Type"] = content_type
+
+    with anonymous_client() as client:
+        response = client.post("/predict", content=body, headers=headers)
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail
+    assert all({"type", "loc", "msg"} <= set(item) and "input" not in item for item in detail)
+    [error] = stored_errors()
+    assert error.status_code == 422
+    assert error.api_key_id is not None
 
 
 def test_name_of_an_unknown_field_is_not_stored(client):
@@ -623,3 +646,71 @@ def test_503_is_not_logged_as_an_api_error(client, monkeypatch):
     assert client.post("/predict", json=VALID_EMPLOYEE).status_code == 503
 
     assert stored_errors() == []
+
+
+def test_non_utf8_json_body_gives_an_unlogged_400(client):
+    response = client.post(
+        "/predict", content=b"\xff\xfe\xfd", headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 400
+    assert stored_errors() == []
+
+
+def break_prediction(monkeypatch, step):
+    """Make the feature building or the model raise, with a message that must not leak."""
+    failure = RuntimeError("distinctive failure message")
+    if step == "build_inputs":
+        monkeypatch.setattr(api, "build_inputs", Mock(side_effect=failure))
+    else:
+        pipeline = Mock()
+        pipeline.predict_proba.side_effect = failure
+        monkeypatch.setattr(app.state, "model", replace(app.state.model, pipeline=pipeline))
+
+
+@pytest.mark.parametrize("step", ["build_inputs", "model"])
+def test_unexpected_error_gives_500_and_logs_the_class_name_only(monkeypatch, api_key, step):
+    with TestClient(app, raise_server_exceptions=False, headers={"X-API-Key": api_key}) as client:
+        break_prediction(monkeypatch, step)
+        response = client.post("/predict", json=VALID_EMPLOYEE)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error."}
+    [error] = stored_errors()
+    assert (error.method, error.path, error.status_code) == ("POST", "/predict", 500)
+    with Session(get_engine()) as session:
+        assert error.api_key_id == session.scalars(select(ApiKey.id)).one()
+    assert error.detail == {"reason": "RuntimeError"}
+    assert "distinctive failure message" not in stored_error_rows()
+    assert len(stored_inputs()) == 1
+    assert stored_outputs() == []
+
+
+def test_failure_to_log_a_500_does_not_change_the_response(monkeypatch, api_key, caplog):
+    class BrokenSession(Session):
+        def commit(self):
+            raise OperationalError("INSERT", {}, Exception("database down"))
+
+    def broken_session():
+        with BrokenSession(get_engine()) as session:
+            yield session
+
+    with TestClient(app, raise_server_exceptions=False, headers={"X-API-Key": api_key}) as client:
+        break_prediction(monkeypatch, "model")
+        # Only the handler calls get_session by this name: the input is still stored.
+        monkeypatch.setattr(api, "get_session", broken_session)
+        with caplog.at_level("ERROR"):
+            response = client.post("/predict", json=VALID_EMPLOYEE)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error."}
+    assert "Could not store the API error" in caplog.text
+    assert len(stored_inputs()) == 1
+    assert stored_errors() == []
+
+
+def test_unexpected_error_is_raised_to_the_server(client, monkeypatch):
+    break_prediction(monkeypatch, "model")
+
+    with pytest.raises(RuntimeError, match="distinctive failure message"):
+        client.post("/predict", json=VALID_EMPLOYEE)

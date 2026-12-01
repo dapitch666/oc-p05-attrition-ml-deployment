@@ -13,6 +13,7 @@ import joblib
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.concurrency import run_in_threadpool
+from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -39,6 +40,8 @@ METADATA_FILE = "attrition_metadata.json"
 DATABASE_UNAVAILABLE = "The database is unavailable, so no prediction can be made."
 
 INVALID_API_KEY = "Invalid or missing API key."
+
+INTERNAL_ERROR = "Internal server error."
 
 api_key_header = APIKeyHeader(
     name="X-API-Key",
@@ -116,7 +119,7 @@ def health(request: Request) -> HealthOutput:
 def store_error(
     session: Session, request: Request, status_code: int, detail: dict[str, Any] | list[Any]
 ) -> None:
-    """Commit one refused call; a database failure is logged and never raised."""
+    """Commit one failed call; a database failure is logged and never raised."""
     try:
         session.add(
             ApiError(
@@ -150,10 +153,31 @@ def record_validation_error(request: Request, errors: list[dict[str, Any]]) -> N
 
 @app.exception_handler(RequestValidationError)
 async def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
-    """Log the invalid request, then answer as FastAPI does by default."""
+    """Log the invalid request, then answer as FastAPI does by default when it can."""
     # In a thread, so that a slow database does not block the event loop.
     await run_in_threadpool(record_validation_error, request, error.errors())
-    return await request_validation_exception_handler(request, error)
+    try:
+        return await request_validation_exception_handler(request, error)
+    except ValueError:
+        # Invalid bytes, NaN or a lone surrogate in a submitted value cannot be sent back as JSON.
+        errors = [
+            {key: value for key, value in item.items() if key != "input"} for item in error.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
+def record_unexpected_error(request: Request, error: Exception) -> None:
+    """Store a 500 in its own session, with the exception class name only."""
+    with contextmanager(get_session)() as session:
+        store_error(session, request, 500, {"reason": type(error).__name__})
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    """Store the failed call, then answer 500 without any detail of the error."""
+    # Starlette raises the exception again after this response, so the server logs it.
+    await run_in_threadpool(record_unexpected_error, request, error)
+    return JSONResponse(status_code=500, content={"detail": INTERNAL_ERROR})
 
 
 def authenticate(
@@ -228,6 +252,7 @@ def store_output(session: Session, input_id: int, output: PredictionOutput) -> N
                 }
             },
         },
+        500: {"description": "Unexpected error: no prediction is returned."},
         503: {"description": "The database is unavailable: no prediction is made or returned."},
     },
 )
