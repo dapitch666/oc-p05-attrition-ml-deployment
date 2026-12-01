@@ -115,6 +115,7 @@ show the following:
   identifier or outcome.
 - `predictions.csv`: the same inputs as logged in PostgreSQL, with the risk score, the alert, the
   model version, the client name and the dates.
+- `employee.json`: one request body for a quick test.
 
 The rows come from the project 4 dataset, which is fictional. This sample is versioned on purpose,
 while the full dataset stays in `data/`, which git ignores. The sample is drawn from the whole
