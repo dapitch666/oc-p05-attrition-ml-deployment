@@ -102,8 +102,8 @@ show the following:
 - `key_hash` is the SHA-256 of the key, never the key.
 - `input_id` is unique. An input can exist without an output when the call failed after the
   input was stored.
-- `api_errors` holds one row per 401 or 422. Its `api_key_id` is empty for a 401, and for a 422
-  raised before the key was checked.
+- `api_errors` holds one row per 401, 422 or 500. Its `api_key_id` is empty for a 401, and for a
+  422 or a 500 raised before the key was checked.
 - `employees` is the project 4 dataset. The API does not use it, the application role cannot
   read it, and only `scripts/create_db.py` fills it. `id_employee` is not generated.
 
@@ -149,8 +149,8 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < s
 - `latest_predictions.sql`: the 20 latest predictions with their inputs.
 - `alert_rate.sql`: predictions, alerts and alert rate per day and per model version.
 - `calls_per_client.sql`: inputs received per client name, with the first and last call.
-- `errors_per_day.sql`: calls refused with a 401 or a 422, per day and per reason or error type.
-  A 422 with errors of two types is counted once under each type.
+- `errors_per_day.sql`: calls answered with a 401, a 422 or a 500, per day and per reason or error
+  type. A 422 with errors of two types is counted once under each type.
 - `inputs_without_output.sql`: inputs stored without an output.
 - `export_predictions.sql`: every input with its output and client name, as CSV with a header.
 
@@ -176,7 +176,7 @@ commit it.
 A dashboard on this database would follow the use and the behaviour of the model. It would show the
 volume of calls and their split between clients (`calls_per_client.sql`). It would show the alert
 rate over time and per model version, to spot a drift or the effect of a new model
-(`alert_rate.sql`). It would also show the errors: refused calls by day and reason
+(`alert_rate.sql`). It would also show the errors: failed calls by day and reason
 (`errors_per_day.sql`) and inputs that got no output (`inputs_without_output.sql`). The latest
 predictions and the CSV export serve case by case checks and further data analysis. No dashboard is
 built in this project.
