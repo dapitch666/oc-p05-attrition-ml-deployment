@@ -140,6 +140,25 @@ The script posts each row of `examples/employee_inputs.csv` (or `--input`) to
 `http://127.0.0.1:8000/predict` (change the base URL with `--url`). It prints the status, the
 risk score and the alert of each row, then a summary.
 
+To fill `api_errors` with examples, send invalid calls to the same API:
+
+```bash
+uv run python scripts/send_examples.py --errors
+```
+
+The script builds each call from the first row of the input file, changed in one field at most,
+and prints the status of each call, then a summary:
+
+- no key (401, `missing`).
+- an unknown key (401, `invalid`).
+- a required field missing (422, `missing`).
+- an unknown field (422, `extra_forbidden`).
+- a value outside its list (422, `literal_error`).
+- inconsistent year counts (422, `value_error`).
+- a body that is not valid JSON, sent as `application/json` (422, `json_invalid`).
+
+Rows add up on each run: each reason and error type appears once only if `api_errors` was empty.
+
 The files of `sql/` each answer one question. Run them from the folder of the repository, next
 to the running stack, with the owner account:
 
