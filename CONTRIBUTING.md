@@ -98,7 +98,8 @@ publishing it.
 ├── docs/
 │   ├── api.md                    endpoints, API keys, security
 │   ├── database.md               schema, examples, SQL queries
-│   └── deployment.md             image, releases, environments
+│   ├── deployment.md             image, releases, environments
+│   └── model.md                  origin, performance, maintenance of the model
 ├── examples/
 │   ├── employee.json             one request body for a quick test
 │   ├── employee_inputs.csv       20 example inputs for the API
