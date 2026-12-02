@@ -108,5 +108,7 @@ The details are in
 - [docs/model.md](docs/model.md): origin, performance, versioning, retraining and limits of the
   model.
 - [docs/deployment.md](docs/deployment.md): image, releases and environments.
+- [docs/cloud-deployment.md](docs/cloud-deployment.md): plan for Hugging Face Spaces, not carried
+  out.
 - [CONTRIBUTING.md](CONTRIBUTING.md): development, tests, project structure and conventions.
 - [RELEASE.md](RELEASE.md): release checklist and rollback procedure.

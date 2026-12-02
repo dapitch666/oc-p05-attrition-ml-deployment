@@ -97,6 +97,7 @@ publishing it.
 ├── docker-compose.yml            the deployment: db, init and api services
 ├── docs/
 │   ├── api.md                    endpoints, API keys, security
+│   ├── cloud-deployment.md       plan for Hugging Face Spaces, not carried out
 │   ├── database.md               schema, examples, SQL queries
 │   ├── deployment.md             image, releases, environments
 │   └── model.md                  origin, performance, maintenance of the model
