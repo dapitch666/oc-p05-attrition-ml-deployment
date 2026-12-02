@@ -105,6 +105,10 @@ The details are in
 
 - [docs/api.md](docs/api.md): endpoints, API keys, authentication and security.
 - [docs/database.md](docs/database.md): schema, examples, SQL queries and analytical needs.
+- [docs/model.md](docs/model.md): origin, performance, versioning, retraining and limits of the
+  model.
 - [docs/deployment.md](docs/deployment.md): image, releases and environments.
+- [docs/cloud-deployment.md](docs/cloud-deployment.md): plan for Hugging Face Spaces, not carried
+  out.
 - [CONTRIBUTING.md](CONTRIBUTING.md): development, tests, project structure and conventions.
 - [RELEASE.md](RELEASE.md): release checklist and rollback procedure.

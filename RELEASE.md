@@ -136,6 +136,7 @@ Portainer redeploys in the background: allow one or two minutes.
   ```
 
 - [ ] Delete the merged branch on GitHub and locally (`git branch -d <branch>`).
+- [ ] Celebrate.
 
 The release is done.
 
